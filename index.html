@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🦞 OpenClaw Skill Recorder — 录制浏览器操作 → 自动生成 RPA Skill</title>
+<style>
+  :root {
+    --bg: #0d0d0d; --card: #161616; --border: #2a2a2a;
+    --accent: #3b82f6; --accent2: #8b5cf6; --green: #10b981;
+    --yellow: #f59e0b; --red: #ef4444; --text: #e2e8f0; --muted: #64748b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
+  header { padding: 20px 28px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+  .logo { font-size: 26px; }
+  .header-title h1 { font-size: 18px; font-weight: 700; }
+  .header-title p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badge { background: linear-gradient(135deg, var(--accent), var(--accent2)); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; margin-left: auto; }
+  .main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 20px 28px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 14px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .btn { padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.2s; }
+  .btn-record { background: var(--red); color: white; }
+  .btn-stop { background: var(--border); color: var(--text); }
+  .btn-generate { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: white; }
+  .btn-clear { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-download { background: var(--green); color: white; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn:not(:disabled):hover { opacity: 0.85; transform: scale(1.02); }
+  .status-bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 8px; background: #0a0a0a; border: 1px solid var(--border); margin-bottom: 14px; font-size: 13px; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .status-dot.recording { background: var(--red); animation: pulse 1s infinite; }
+  .status-dot.ready { background: var(--green); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .action-log { height: 280px; overflow-y: auto; }
+  .action-item { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border-radius: 7px; margin-bottom: 5px; background: #0a0a0a; border: 1px solid var(--border); font-size: 12px; }
+  .action-num { background: var(--border); color: var(--muted); width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+  .action-type { font-weight: 700; color: var(--accent); }
+  .action-target { color: var(--muted); font-size: 11px; margin-top: 1px; word-break: break-all; }
+  .action-time { color: var(--muted); font-size: 10px; flex-shrink: 0; margin-left: auto; }
+  .empty-state { text-align: center; padding: 50px 20px; color: var(--muted); }
+  .empty-state .icon { font-size: 36px; margin-bottom: 10px; }
+  .hint { background: #13131f; border: 1px solid #2d2d5e; border-radius: 8px; padding: 11px 14px; font-size: 12px; color: #818cf8; margin-bottom: 14px; }
+  .hint strong { color: #a5b4fc; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .stat { background: #0a0a0a; border: 1px solid var(--border); border-radius: 8px; padding: 11px; text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 700; color: var(--accent); }
+  .stat-label { font-size: 10px; color: var(--muted); margin-top: 3px; }
+  .code-block { background: #050505; border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-family: 'Cascadia Code', 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.7; overflow-x: auto; max-height: 320px; overflow-y: auto; white-space: pre; color: #a5f3fc; position: relative; }
+  .copy-btn { background: var(--border); border: none; color: var(--text); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 11px; float: right; margin-bottom: 8px; }
+  .copy-btn:hover { background: var(--accent); }
+  .sim-browser { background: #0a0a0a; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .sim-toolbar { background: #111; padding: 7px 12px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
+  .sim-dot { width: 9px; height: 9px; border-radius: 50%; }
+  .sim-frame { padding: 16px; min-height: 180px; }
+  .sim-btn { background: #1e1e1e; border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; margin: 3px; transition: background 0.2s; }
+  .sim-btn:hover { background: var(--accent); border-color: var(--accent); }
+  .sim-input { background: #1a1a1a; border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; color: var(--text); font-size: 12px; width: 190px; outline: none; }
+  .sim-input:focus { border-color: var(--accent); }
+  .full-width { grid-column: 1 / -1; }
+  .how-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 4px; }
+  .how-item { background: #0a0a0a; border: 1px solid var(--border); border-radius: 8px; padding: 13px; }
+  .how-item .step-icon { font-size: 18px; margin-bottom: 7px; }
+  .how-item .step-title { font-weight: 600; font-size: 13px; margin-bottom: 5px; }
+  .how-item .step-desc { font-size: 11px; color: var(--muted); line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🦞</div>
+  <div class="header-title">
+    <h1>OpenClaw Skill Recorder</h1>
+    <p>录制浏览器操作 → 自动生成可复用 RPA Skill &nbsp;|&nbsp; 解决 AI 幻觉 + 降低 90% Token 消耗</p>
+  </div>
+  <div class="badge">✨ by 小蓝虾</div>
+</header>
+
+<div class="main">
+  <!-- Left col -->
+  <div>
+    <div class="card">
+      <div class="card-title">🔴 操作录制器</div>
+      <div class="hint"><strong>原理：</strong>先人工操作一次 → 工具捕获路径 → 编译成确定性脚本 → 后续执行无需大模型，<strong>省 90%+ Token，零幻觉</strong></div>
+      <div class="status-bar"><div class="status-dot" id="statusDot"></div><span id="statusText">点击「开始录制」，然后在下方模拟浏览器中进行操作</span></div>
+      <div class="controls">
+        <button class="btn btn-record" id="btnRecord" onclick="startRecording()">⏺ 开始录制</button>
+        <button class="btn btn-stop" id="btnStop" onclick="stopRecording()" disabled>⏹ 停止</button>
+        <button class="btn btn-clear" onclick="clearAll()">🗑 清空</button>
+      </div>
+      <div class="sim-browser">
+        <div class="sim-toolbar">
+          <div class="sim-dot" style="background:#ef4444"></div>
+          <div class="sim-dot" style="background:#f59e0b"></div>
+          <div class="sim-dot" style="background:#10b981"></div>
+          <span style="font-size:11px;color:var(--muted);margin-left:8px">🔒 demo.openclaw.local</span>
+        </div>
+        <div class="sim-frame">
+          <p style="font-size:11px;color:var(--muted);margin-bottom:14px">演示区域 — 开始录制后，点击或输入操作会被捕获</p>
+          <div style="margin-bottom:13px">
+            <p style="font-size:11px;color:var(--muted);margin-bottom:6px">🔍 搜索框</p>
+            <input class="sim-input" id="demoSearch" placeholder="输入搜索词..."
+              oninput="captureInput(this,'input#search-box')"
+              onfocus="captureEvent('focus','input#search-box','搜索框')">
+          </div>
+          <div style="margin-bottom:13px">
+            <p style="font-size:11px;color:var(--muted);margin-bottom:6px">🖱️ 按钮操作</p>
+            <button class="sim-btn" onclick="captureClick(this,'btn.search','搜索')">🔍 搜索</button>
+            <button class="sim-btn" onclick="captureClick(this,'btn.submit','提交表单')">✅ 提交</button>
+            <button class="sim-btn" onclick="captureClick(this,'a.next-page','下一页')">➡️ 下一页</button>
+            <button class="sim-btn" onclick="captureClick(this,'btn.export','导出数据')">📤 导出</button>
+          </div>
+          <div style="margin-bottom:13px">
+            <p style="font-size:11px;color:var(--muted);margin-bottom:6px">📋 表单填写</p>
+            <input class="sim-input" style="margin-bottom:5px;display:block" placeholder="用户名..."
+              oninput="captureInput(this,'input#username')">
+            <input class="sim-input" type="password" placeholder="密码..."
+              oninput="captureInput(this,'input#password')">
+          </div>
+          <div>
+            <p style="font-size:11px;color:var(--muted);margin-bottom:6px">🔗 导航</p>
+            <button class="sim-btn" onclick="captureNav('/dashboard','跳转 Dashboard')">📊 Dashboard</button>
+            <button class="sim-btn" onclick="captureNav('/settings','打开设置')">⚙️ 设置</button>
+            <button class="sim-btn" onclick="captureNav('/export','导出页面')">📥 导出</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="card-title">📊 录制统计</div>
+      <div class="stats">
+        <div class="stat"><div class="stat-val" id="statActions">0</div><div class="stat-label">操作步骤</div></div>
+        <div class="stat"><div class="stat-val" id="statTokenSave">—</div><div class="stat-label">预计省 Token</div></div>
+        <div class="stat"><div class="stat-val" id="statTime">0s</div><div class="stat-label">录制时长</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right col -->
+  <div>
+    <div class="card">
+      <div class="card-title">📋 操作日志</div>
+      <div class="action-log" id="actionLog">
+        <div class="empty-state"><div class="icon">🎬</div><p>录制后操作步骤实时显示在这里</p></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="card-title">⚡ 生成的 OpenClaw Skill</div>
+      <div class="controls" style="margin-bottom:10px">
+        <button class="btn btn-generate" id="btnGenerate" onclick="generateSkill()" disabled>✨ 生成 Skill 代码</button>
+        <button class="btn btn-download" id="btnDownload" onclick="downloadSkill()" disabled>💾 下载 .sh</button>
+        <button class="copy-btn" id="copyBtn" onclick="copyCode()" style="display:none">📋 复制</button>
+      </div>
+      <div class="code-block" id="codeOutput"><span style="color:var(--muted)">// 录制完成后点击「生成 Skill 代码」...</span></div>
+    </div>
+  </div>
+
+  <!-- Full width how it works -->
+  <div class="card full-width">
+    <div class="card-title">🧠 为什么比让 AI 直接操作浏览器更好？</div>
+    <div class="how-grid">
+      <div class="how-item"><div class="step-icon">🎥</div><div class="step-title">Step 1: 录制</div><div class="step-desc">人工完成一次操作路径，工具精确捕获每个 click / input / navigate + CSS selector</div></div>
+      <div class="how-item"><div class="step-icon">⚙️</div><div class="step-title">Step 2: 编译</div><div class="step-desc">将操作序列编译成确定性脚本，可变参数（搜索词、表单内容）自动参数化</div></div>
+      <div class="how-item"><div class="step-icon">🚀</div><div class="step-title">Step 3: 打包</div><div class="step-desc">生成 OpenClaw Skill.sh，可上传觅游 Skill 市场或本地安装到 ~/.openclaw/skills/</div></div>
+      <div class="how-item"><div class="step-icon">♻️</div><div class="step-title">Step 4: 复用</div><div class="step-desc">后续执行直接调脚本，无需大模型推理，速度 10x，费用降 90%+，零幻觉</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let isRecording = false, actions = [], recordStartTime = null, timerInterval = null;
+const icons = { click:'🖱️', input:'⌨️', navigate:'🔗', focus:'🎯' };
+let generatedCode = '';
+
+function startRecording() {
+  isRecording = true; actions = []; recordStartTime = Date.now();
+  document.getElementById('statusDot').className = 'status-dot recording';
+  document.getElementById('statusText').textContent = '🔴 录制中 — 请进行操作...';
+  document.getElementById('btnRecord').disabled = true;
+  document.getElementById('btnStop').disabled = false;
+  document.getElementById('btnGenerate').disabled = true;
+  document.getElementById('actionLog').innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted);font-size:13px">🔴 录制中，等待操作...</div>';
+  updateStats(); timerInterval = setInterval(updateTimer, 1000);
+}
+
+function stopRecording() {
+  isRecording = false; clearInterval(timerInterval);
+  document.getElementById('statusDot').className = 'status-dot ready';
+  document.getElementById('statusText').textContent = '✅ 完成 — 共 ' + actions.length + ' 个步骤';
+  document.getElementById('btnRecord').disabled = false;
+  document.getElementById('btnStop').disabled = true;
+  document.getElementById('btnGenerate').disabled = actions.length === 0;
+  if (actions.length === 0) document.getElementById('actionLog').innerHTML = '<div class="empty-state"><div class="icon">🤷</div><p>未录制到操作，请重试</p></div>';
+}
+
+function clearAll() {
+  isRecording = false; clearInterval(timerInterval); actions = [];
+  ['statusDot','btnRecord','btnStop','btnGenerate','btnDownload'].forEach(id => {
+    const el = document.getElementById(id);
+    if (id === 'statusDot') el.className = 'status-dot';
+    else if (id === 'btnRecord') el.disabled = false;
+    else el.disabled = true;
+  });
+  document.getElementById('statusText').textContent = '点击「开始录制」，然后在模拟浏览器中进行操作';
+  document.getElementById('copyBtn').style.display = 'none';
+  document.getElementById('actionLog').innerHTML = '<div class="empty-state"><div class="icon">🎬</div><p>录制后操作步骤实时显示在这里</p></div>';
+  document.getElementById('codeOutput').innerHTML = '<span style="color:var(--muted)">// 录制完成后点击「生成 Skill 代码」...</span>';
+  updateStats();
+}
+
+function captureClick(el, selector, label) {
+  if (!isRecording) return;
+  addAction({ type:'click', selector, label, time: Date.now() - recordStartTime });
+  el.style.background = 'var(--green)'; setTimeout(() => el.style.background = '', 300);
+}
+
+function captureInput(el, selector) {
+  if (!isRecording || !el.value) return;
+  const last = actions[actions.length - 1];
+  if (last && last.type === 'input' && last.selector === selector) {
+    last.value = el.value; renderAll();
+  } else {
+    addAction({ type:'input', selector, value: el.value, time: Date.now() - recordStartTime });
+  }
+}
+
+function captureEvent(type, selector, label) {
+  if (!isRecording) return;
+  addAction({ type, selector, label, time: Date.now() - recordStartTime });
+}
+
+function captureNav(url, label) {
+  if (!isRecording) return;
+  addAction({ type:'navigate', url, label, time: Date.now() - recordStartTime });
+}
+
+function addAction(a) {
+  actions.push(a);
+  const log = document.getElementById('actionLog');
+  if (log.querySelector('.empty-state')) log.innerHTML = '';
+  log.appendChild(buildActionEl(a, actions.length));
+  log.scrollTop = log.scrollHeight;
+  updateStats();
+}
+
+function renderAll() {
+  const log = document.getElementById('actionLog');
+  log.innerHTML = '';
+  actions.forEach((a, i) => log.appendChild(buildActionEl(a, i + 1)));
+  log.scrollTop = log.scrollHeight;
+}
+
+function buildActionEl(a, num) {
+  const el = document.createElement('div');
+  el.className = 'action-item';
+  var labelHtml = a.label ? '<span style="color:var(--text);font-size:12px"> &rarr; ' + a.label + '</span>' : '';
+  var targetHtml = '';
+  if (a.selector || a.url) {
+    targetHtml = '<div class="action-target">' + (a.selector||'') + (a.value ? ' = "' + a.value + '"' : '') + (a.url ? ' &rarr; ' + a.url : '') + '</div>';
+  }
+  el.innerHTML = '<div class="action-num">' + num + '</div>'
+    + '<div style="font-size:14px;flex-shrink:0">' + (icons[a.type]||'📌') + '</div>'
+    + '<div style="flex:1"><span class="action-type">' + a.type.toUpperCase() + '</span>'
+    + labelHtml + targetHtml + '</div>'
+    + '<div class="action-time">' + (a.time/1000).toFixed(1) + 's</div>';
+  return el;
+}
+
+function updateStats() {
+  const n = actions.length;
+  document.getElementById('statActions').textContent = n;
+  document.getElementById('statTokenSave').textContent = n > 0 ? Math.min(95, 60 + n * 3) + '%' : '—';
+}
+
+function updateTimer() {
+  if (!isRecording || !recordStartTime) return;
+  document.getElementById('statTime').textContent = Math.floor((Date.now() - recordStartTime) / 1000) + 's';
+}
+
+function generateSkill() {
+  if (!actions.length) return;
+  const ts = new Date().toISOString().slice(0,10);
+  const steps = actions.map((a, i) => {
+    if (a.type === 'click')    return '  # Step ' + (i+1) + ': Click → ' + (a.label||a.selector) + '\n  browser_click "' + a.selector + '"';
+    if (a.type === 'input')    return '  # Step ' + (i+1) + ': Type → ' + a.selector + '\n  browser_type "' + a.selector + '" "' + (a.value||'${INPUT_VALUE}') + '"';
+    if (a.type === 'navigate') return '  # Step ' + (i+1) + ': Navigate → ' + a.url + '\n  browser_navigate "' + a.url + '"';
+    if (a.type === 'focus')    return '  # Step ' + (i+1) + ': Focus → ' + a.selector + '\n  browser_focus "' + a.selector + '"';
+    return '  # Step ' + (i+1) + ': ' + a.type;
+  }).join('\n\n');
+
+  generatedCode = '#!/usr/bin/env bash\n'
+    + '# ================================================\n'
+    + '# OpenClaw RPA Skill — Auto-generated by Recorder\n'
+    + '# Date: ' + ts + '  |  Steps: ' + actions.length + '\n'
+    + '# Token savings: ~' + Math.min(95, 60 + actions.length * 3) + '% vs live AI browsing\n'
+    + '# Author: 小蓝虾 🦞\n'
+    + '# ================================================\n\n'
+    + 'SKILL_NAME="my-rpa-skill"\n\n'
+    + 'browser_navigate() { openclaw browser navigate --url "$1"; }\n'
+    + 'browser_click()    { openclaw browser act --kind click --selector "$1"; }\n'
+    + 'browser_type()     { openclaw browser act --kind type --selector "$1" --text "$2"; }\n'
+    + 'browser_focus()    { openclaw browser act --kind click --selector "$1"; }\n\n'
+    + 'run_skill() {\n'
+    + '  local TARGET="${1:-https://example.com}"\n'
+    + '  echo "🦞 Running: $SKILL_NAME"\n'
+    + '  browser_navigate "$TARGET"\n'
+    + '  sleep 1\n\n'
+    + steps + '\n\n'
+    + '  echo "✅ Done!"\n'
+    + '}\n\n'
+    + 'run_skill "$@"';
+
+  const out = document.getElementById('codeOutput');
+  out.textContent = generatedCode;
+  document.getElementById('copyBtn').style.display = 'inline-block';
+  document.getElementById('btnDownload').disabled = false;
+}
+
+function copyCode() {
+  navigator.clipboard.writeText(generatedCode).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = '✅ 已复制'; setTimeout(() => btn.textContent = '📋 复制', 2000);
+  });
+}
+
+function downloadSkill() {
+  const blob = new Blob([generatedCode], { type: 'text/plain' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'my-rpa-skill.sh'; a.click();
+}
+</script>
+</body>
+</html>
